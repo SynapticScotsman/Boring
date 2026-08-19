@@ -126,6 +126,23 @@ class WorldModel:
     def get_latest_frame(self):
         return self.frame_list.latest
 
+    def get_field(self) -> FieldSize:
+        """
+        Field geometry as reported by SSL-Vision / grSim.
+
+        The WorldModel is shared through a BaseManager proxy, which only forwards
+        method calls - plain attribute access (wm.field) is not available to other
+        processes, so anything outside the vision worker must come through here.
+
+        Returns:
+            FieldSize | None: None until the first geometry packet has arrived.
+        """
+        return self.field
+
+    def get_geometry(self) -> GeometryData:
+        """Full geometry packet (field + camera calibration + ball models)."""
+        return self.geometry
+
     def get_last_n_frames(self, n: int):
         return self.frame_list.get_last_n_frames(n)
 

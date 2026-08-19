@@ -81,7 +81,7 @@ def main():
     # robot_recv.start()
     
     ## FORGROUND ##
-    # plotter.start()
+    plotter.start()
     # goalie.start()
     # bt.start()
     # striker.start()
@@ -119,7 +119,7 @@ def main():
     # striker.join()
     # chaser.join()   
     # goalie.join()
-    # plotter.join(timeout=5)
+    plotter.join(timeout=5)
 
 
     planner_wkr.join()
