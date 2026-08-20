@@ -94,7 +94,13 @@ grSim:
 
 vision:
   multicast-group: "224.5.23.2"
+  # Port used when listening to real SSL-Vision.
   port: 10006
+  # Port used when listening to grSim, selected by use_grSim_vision below.
+  # grSim ships with 10020; we run it on 10006 so both modes match.
+  # If you see "No vision data received", this is the first thing to check:
+  # it must equal the Vision Multicast port in grSim's own network settings.
+  grsim-port: 10006
 
 gc:
   multicast-group: '224.5.23.1'

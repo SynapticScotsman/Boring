@@ -59,7 +59,7 @@ def main():
     
     # processes
     wmr = Process(target=WMWorker.run_worker, args=(is_running,logger,wm,vision_q,gc_q),)
-    vision_wkr = Process(target=VisionProcess.run_worker, args=(is_running,logger,vision_q,preset.use_grSim_vision,preset.vision[1]),)
+    vision_wkr = Process(target=VisionProcess.run_worker, args=(is_running,logger,vision_q,preset.use_grSim_vision,preset.vision_port),)
     gc_wkr = Process(target=GCfsm.run_worker, args=(is_running, logger, gc_q, preset.us_yellow, preset.us_positive ),)
     bt = Process(target=run_bt_process, args=(is_running,wm,dispatch_q,) )
     # striker = Process(target=run_simple_striker, args=(dispatch_q, wm, 0, preset.us_yellow))

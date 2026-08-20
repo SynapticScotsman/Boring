@@ -13,6 +13,8 @@ import time
 class VisionProcess(BaseWorker):
     GRSIM_CAMERAS = 4
     REAL_LIFE_CAMERAS = 1
+    # seconds between "nothing is arriving" warnings
+    SILENCE_WARN_INTERVAL = 5.0
     
     def __init__(self,is_running,logger):
         super().__init__(is_running=is_running,logger=logger)
@@ -29,13 +31,23 @@ class VisionProcess(BaseWorker):
     @property
     def has_field(self):
         return self.field is not None
+
+    @property
+    def source(self):
+        return "grSim" if self.use_grSim is True else "SSL-Vision"
     
     def setup(self,*args):
         output_q, use_grSim, vision_port = args
         self.use_grSim = use_grSim
+        self.vision_port = vision_port
         self.output_q = output_q
-        self.recv = Vision(is_running=self.is_running,port=vision_port)    
-        self.logger.info(f"[VP] : now listening on {vision_port}, using grSim ? {use_grSim} cameras : {self.cameras}")
+        self.recv = Vision(is_running=self.is_running,port=vision_port)
+        self.silent_since = time.time()
+        self.last_silence_warning = 0.0
+        self.logger.info(
+            f"[VP] : listening for {self.source} on port {vision_port}, "
+            f"expecting {self.cameras} camera(s)"
+        )
 
 
     def step(self) -> bool:
@@ -43,9 +55,11 @@ class VisionProcess(BaseWorker):
         new_vision_data = self.recv.listen()
         # if after timeout it is none
         if new_vision_data is None:
-            self.logger.warning("[VP] : No vision data received")
-            # we don't have data, so return false 
+            self.warn_if_silent()
+            # we don't have data, so return false
             return
+
+        self.silent_since = None
                 
         # if we received the vision data and it has type Detection: 
         if new_vision_data.HasField("detection"):
@@ -56,6 +70,37 @@ class VisionProcess(BaseWorker):
             
         self.loop_timer = time.time()
     
+    def warn_if_silent(self):
+        """
+        Warn about a silent vision socket, once every SILENCE_WARN_INTERVAL.
+
+        The socket binds happily whether or not anything is publishing, so a
+        port mismatch produces no error at all - just nothing. Name the port
+        and the expected source so the mismatch is obvious from the log.
+        """
+        now = time.time()
+        if self.silent_since is None:
+            self.silent_since = now
+        if now - self.last_silence_warning < self.SILENCE_WARN_INTERVAL:
+            return
+        self.last_silence_warning = now
+
+        self.logger.warning(
+            f"[VP] : no {self.source} data on port {self.vision_port} "
+            f"for {now - self.silent_since:.0f}s"
+        )
+        if self.use_grSim is True:
+            self.logger.warning(
+                f"[VP] : check grSim is running and its Vision Multicast port "
+                f"is {self.vision_port} (grSim defaults to 10020). "
+                f"Set vision.grsim-port in ipconfig.yaml to match."
+            )
+        else:
+            self.logger.warning(
+                f"[VP] : check SSL-Vision is running and publishing to "
+                f"224.5.23.2:{self.vision_port} on this network."
+            )
+
     def update_geometry(self,new_geometry):
         # replace variable for simplicity
         self.field = GeometryData.from_proto(new_geometry)
