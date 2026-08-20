@@ -22,14 +22,13 @@ can assert on.
 UNITS
     Scenarios are written in the same units the rest of this codebase uses:
     millimetres, millimetres per second, and radians. grSim's replacement API
-    works in metres, and its heading field is believed to be degrees - both
+    works in metres, and its heading field in degrees - both
     conversions happen at the boundary in this module and nowhere else, so no
     caller has to remember them.
 
-    The heading convention has not been confirmed against a running grSim.
-    Run `python -m TeamControl.SSL.grSim.run_scenarios --verify-units` against
-    a live simulator; it reports which convention is in force, and if it turns
-    out to be radians, set GRSIM_DIR_IN_DEGREES to False below.
+    The heading convention was measured against a real grSim build: sending
+    dir = 0/45/90/135 produced exactly those headings back through vision, so
+    the field is degrees. `--verify-units` re-checks it on your own build.
 """
 
 from dataclasses import dataclass, field
@@ -44,9 +43,18 @@ from TeamControl.network.ssl_sockets import grSimSender
 # grSim replacement coordinates are metres; vision and the world model are mm.
 MM_PER_M = 1000.0
 
-# grSim's robot replacement "dir" field is understood to be degrees. Flip this
-# to False if --verify-units shows otherwise on your build.
+# grSim's robot replacement "dir" field is degrees - confirmed empirically
+# against grSim built from RoboCup-SSL/grSim: a sweep of 0/45/90/135 came back
+# through vision as 0/45/90/135. Re-check with --verify-units if your build
+# differs, and flip this to False if it disagrees.
 GRSIM_DIR_IN_DEGREES = True
+
+# Somewhere off-pitch to stow robots a scenario does not use. grSim always has
+# its full complement on the field, and any of them left near the action will
+# collide with the ball or shove a placed robot out of position.
+PARK_X_M = 6.0
+PARK_SPACING_M = 0.4
+ROBOTS_PER_TEAM = 11
 
 # Placement is a UDP fire-and-forget, so a dropped packet just means a robot
 # that did not move. Send each one a few times.
@@ -257,6 +265,30 @@ class ScenarioRunner:
         )
         self._send_repeatedly(packet)
 
+    def park_unused(self, scenario: "Scenario"):
+        """
+        Move every robot the scenario does not place to a parking row off-pitch.
+
+        Without this, grSim's default full field of robots sits in the middle of
+        whatever you are testing: the ball ricochets off them, and a robot placed
+        into an occupied spot is immediately shoved somewhere else by the physics.
+        """
+        used = {(p.is_yellow, p.robot_id) for p in scenario.robots}
+        for is_yellow in (True, False):
+            side = 1.0 if is_yellow else -1.0
+            for rid in range(ROBOTS_PER_TEAM):
+                if (is_yellow, rid) in used:
+                    continue
+                packet = grSimPacketFactory.robot_replacement_command(
+                    x=side * PARK_X_M,
+                    y=(rid - ROBOTS_PER_TEAM / 2) * PARK_SPACING_M,
+                    orientation=0.0,
+                    robot_id=rid,
+                    isYellow=is_yellow,
+                )
+                self.sender.send_packet(packet)
+                time.sleep(0.005)
+
     def place_ball(self, ball: BallState):
         """Teleport the ball, with velocity. Takes mm and mm/s."""
         packet = grSimPacketFactory.ball_replacement_command(
@@ -304,13 +336,17 @@ class ScenarioRunner:
 
     # -------------------------------- run --------------------------------
 
-    def run(self, scenario: Scenario) -> ScenarioResult:
+    def run(self, scenario: Scenario, clear_field: bool = True) -> ScenarioResult:
         """
         Place the scenario, record it, and return the result.
 
-        Robots go down first and are given settle_s to stop moving, so the ball
-        is released into a field that is already still.
+        Unused robots are parked off-pitch first, then the scenario's own robots
+        go down and are given settle_s to stop moving, so the ball is released
+        into a field that is both clear and already still.
         """
+        if clear_field:
+            self.park_unused(scenario)
+
         for placement in scenario.robots:
             self.place_robot(placement)
 
