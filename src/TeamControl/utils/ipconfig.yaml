@@ -90,10 +90,11 @@ blue:
     
 grSim:
   ip: "192.168.1.6"
-  # Command listen port. grSim's own default is 20011, not 20010 - check the
-  # "Command listen port bound on: ..." line in grSim's Messages panel and make
-  # these agree, or commands are sent into a void with no error.
-  port: 20010
+  # Command listen port. This matches grSim's own default (confirmed from its
+  # source: CommandListenPort = 20011). Cross-check the "Command listen port
+  # bound on: ..." line in grSim's Messages panel - if they disagree, commands
+  # are sent into a void with no error at all.
+  port: 20011
 
 vision:
   multicast-group: "224.5.23.2"
